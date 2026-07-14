@@ -1,0 +1,1402 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Amazon Flex Tracker</title>
+    <style>
+        :root {
+            --bg-color: #0a0a0f;
+            --surface: #13131a;
+            --border: #2a2a38;
+            --amazon: #ff9900;
+            --green: #3fb950;
+            --amber: #f0883e;
+            --red: #e5534b;
+            --blue: #388bfd;
+            --text: #f0f6fc;
+            --text-muted: #8b949e;
+            --radius: 14px;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, "SF Pro", "Segoe UI", Roboto, Helvetica, sans-serif; }
+        
+        body { background-color: #000; color: var(--text); -webkit-font-smoothing: antialiased; }
+        
+        #app {
+            max-width: 480px;
+            margin: 0 auto;
+            background-color: var(--bg-color);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+        }
+
+        .header {
+            padding: 16px;
+            text-align: center;
+            background: var(--surface);
+            border-bottom: 1px solid var(--border);
+            font-weight: 600;
+            font-size: 18px;
+            color: var(--amazon);
+            flex-shrink: 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px;
+            padding-bottom: 80px; /* Space for bottom tab */
+        }
+
+        .tab-content { display: none; }
+        .tab-content.active { display: block; animation: fadeIn 0.2s ease; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* Bottom Tab Bar */
+        .tab-bar {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            background: var(--surface);
+            border-top: 1px solid var(--border);
+            display: flex;
+            justify-content: space-around;
+            padding: 12px 0;
+            padding-bottom: calc(12px + env(safe-area-inset-bottom));
+            z-index: 50;
+        }
+        .tab-btn {
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            font-size: 12px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            cursor: pointer;
+            width: 20%;
+        }
+        .tab-btn svg { width: 22px; height: 22px; fill: currentColor; }
+        .tab-btn.active { color: var(--amazon); }
+
+        /* Cards & Components */
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 16px;
+            margin-bottom: 16px;
+        }
+        .row { display: flex; gap: 12px; margin-bottom: 16px; }
+        .row > * { flex: 1; }
+        .flex-between { display: flex; justify-content: space-between; align-items: center; }
+        
+        h2 { font-size: 16px; margin-bottom: 12px; font-weight: 600; color: #fff; }
+        h3 { font-size: 14px; margin-bottom: 8px; color: var(--text-muted); font-weight: 500; }
+        
+        .stat-val { font-size: 24px; font-weight: 700; margin: 4px 0; }
+        .stat-label { font-size: 12px; color: var(--text-muted); }
+
+        /* Progress & Gauges */
+        .progress-bg { background: var(--border); border-radius: 8px; height: 8px; overflow: hidden; margin: 8px 0; }
+        .progress-bar { height: 100%; background: var(--amazon); border-radius: 8px; transition: width 0.3s; }
+        
+        .ring-container { position: relative; width: 100px; height: 100px; margin: 0 auto; }
+        .ring-svg { transform: rotate(-90deg); width: 100%; height: 100%; }
+        .ring-circle-bg { fill: none; stroke: var(--border); stroke-width: 8; }
+        .ring-circle { fill: none; stroke-width: 8; stroke-linecap: round; transition: stroke-dashoffset 0.5s; }
+        .ring-text { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        .ring-text .val { font-size: 22px; font-weight: 700; }
+        .ring-text .sub { font-size: 10px; color: var(--text-muted); }
+
+        .arc-container { position: relative; width: 100%; aspect-ratio: 2/1; margin: 0 auto 8px auto; overflow: hidden; }
+        .arc-svg { width: 100%; height: 200%; }
+        .arc-bg { fill: none; stroke: var(--border); stroke-width: 10; }
+        .arc-val { fill: none; stroke-width: 10; stroke-linecap: round; transition: stroke-dashoffset 0.5s; }
+        .arc-text { position: absolute; bottom: 0; width: 100%; text-align: center; }
+        .arc-text .val { font-size: 22px; font-weight: 700; line-height: 1; }
+        .arc-text .sub { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
+
+        /* Banners */
+        .banner { padding: 12px; border-radius: 8px; margin-bottom: 16px; font-size: 13px; font-weight: 500; display: none; }
+        .banner.red { background: rgba(229,83,75,0.15); color: var(--red); border: 1px solid rgba(229,83,75,0.3); display: block; }
+        .banner.amber { background: rgba(240,136,62,0.15); color: var(--amber); border: 1px solid rgba(240,136,62,0.3); display: block; }
+
+        /* Lists & Items */
+        .list-item { border-bottom: 1px solid var(--border); padding: 12px 0; }
+        .list-item:last-child { border-bottom: none; padding-bottom: 0; }
+        .tag { font-size: 10px; padding: 2px 6px; border-radius: 4px; font-weight: 600; text-transform: uppercase; }
+        .tag.blue { background: rgba(56,139,253,0.2); color: var(--blue); }
+        .tag.amber { background: rgba(240,136,62,0.2); color: var(--amber); }
+        .tag.green { background: rgba(63,185,80,0.2); color: var(--green); }
+        .tag.red { background: rgba(229,83,75,0.2); color: var(--red); }
+        .tag.grey { background: var(--border); color: var(--text-muted); }
+
+        .btn { background: var(--surface); border: 1px solid var(--border); color: var(--text); padding: 8px 12px; border-radius: 8px; font-size: 13px; cursor: pointer; font-weight: 500; }
+        .btn.primary { background: var(--amazon); color: #000; border: none; }
+        .btn.danger { background: rgba(229,83,75,0.1); color: var(--red); border-color: rgba(229,83,75,0.3); }
+        .btn-small { padding: 4px 8px; font-size: 11px; border-radius: 6px; }
+
+        /* Forms */
+        .form-group { margin-bottom: 12px; }
+        label { display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 6px; }
+        input, select { width: 100%; background: #000; border: 1px solid var(--border); color: var(--text); padding: 12px; border-radius: 8px; font-size: 15px; outline: none; }
+        input:focus, select:focus { border-color: var(--amazon); }
+        .input-symbol { position: relative; }
+        .input-symbol span { position: absolute; left: 12px; top: 12px; color: var(--text-muted); }
+        .input-symbol input { padding-left: 28px; }
+
+        /* Accordion */
+        .accordion { border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 12px; overflow: hidden; }
+        .acc-header { background: var(--surface); padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; }
+        .acc-content { padding: 16px; background: #0a0a0f; display: none; border-top: 1px solid var(--border); }
+        .accordion.open .acc-content { display: block; }
+        .accordion.open .acc-icon { transform: rotate(180deg); }
+        .acc-icon { transition: transform 0.2s; font-size: 12px; color: var(--text-muted); }
+
+        /* Modals & Overlays */
+        .modal-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 1000; display: none; justify-content: center; align-items: center; padding: 20px; }
+        .modal { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); width: 100%; max-height: 90vh; overflow-y: auto; padding: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+        
+        /* Toast */
+        .toast { position: absolute; bottom: 80px; left: 16px; right: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 4px 12px rgba(0,0,0,0.5); z-index: 2000; transform: translateY(100px); opacity: 0; transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        .toast.show { transform: translateY(0); opacity: 1; }
+
+        /* Filter Bar */
+        .filter-bar { display: flex; gap: 8px; margin-bottom: 16px; }
+        .filter-bar select { padding: 8px; font-size: 13px; }
+
+        .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 16px; }
+        .stat-box { background: #000; border: 1px solid var(--border); padding: 10px; border-radius: 8px; text-align: center; }
+
+        .text-green { color: var(--green); }
+        .text-amber { color: var(--amber); }
+        .text-red { color: var(--red); }
+        .text-blue { color: var(--blue); }
+    </style>
+</head>
+<body>
+
+<div id="app">
+    <div class="header">
+        <span style="display:flex;align-items:center;gap:6px;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="var(--amazon)"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/></svg>
+            Flex Tracker
+        </span>
+        <div id="clock" style="font-size: 12px; color: var(--text-muted); font-weight: normal;"></div>
+    </div>
+
+    <div class="content">
+        <!-- TAB: DASHBOARD -->
+        <div id="tab-dashboard" class="tab-content active">
+            <div id="caps-banner" class="banner"></div>
+
+            <div class="row">
+                <div class="card" style="margin-bottom: 0; text-align: center;">
+                    <h3>7-Day Cap</h3>
+                    <div class="ring-container">
+                        <svg viewBox="0 0 100 100" class="ring-svg">
+                            <circle cx="50" cy="50" r="40" class="ring-circle-bg" />
+                            <circle cx="50" cy="50" r="40" class="ring-circle" id="ring-7d" stroke-dasharray="251.2" stroke-dashoffset="251.2" stroke="var(--amazon)" />
+                        </svg>
+                        <div class="ring-text">
+                            <span class="val" id="val-7d">0</span>
+                            <span class="sub">/24 hrs</span>
+                        </div>
+                    </div>
+                    <div class="stat-label" id="rem-7d" style="margin-top: 8px;">24h remaining</div>
+                </div>
+                <div class="card" style="margin-bottom: 0; text-align: center;">
+                    <h3>30-Day Cap</h3>
+                    <div class="ring-container">
+                        <svg viewBox="0 0 100 100" class="ring-svg">
+                            <circle cx="50" cy="50" r="40" class="ring-circle-bg" />
+                            <circle cx="50" cy="50" r="40" class="ring-circle" id="ring-30d" stroke-dasharray="251.2" stroke-dashoffset="251.2" stroke="var(--amazon)" />
+                        </svg>
+                        <div class="ring-text">
+                            <span class="val" id="val-30d">0</span>
+                            <span class="sub">/96 hrs</span>
+                        </div>
+                    </div>
+                    <div class="stat-label" id="rem-30d" style="margin-top: 8px;">96h remaining</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="flex-between">
+                    <h2>Current Pay Week</h2>
+                    <span class="stat-label" id="week-date-range">Wed - Tue</span>
+                </div>
+                <div class="stat-val" id="week-gross">£0.00</div>
+                <div class="progress-bg"><div class="progress-bar" id="week-progress" style="width: 0%"></div></div>
+                <div class="stat-label" id="week-msg" style="margin-bottom: 12px;">Need £400 more</div>
+                <div class="stat-grid" style="margin-bottom: 0;">
+                    <div class="stat-box"><div class="stat-label">Hours</div><div class="stat-val" style="font-size: 16px;" id="week-hrs">0</div></div>
+                    <div class="stat-box"><div class="stat-label">Fuel Cost</div><div class="stat-val" style="font-size: 16px; color: var(--red);" id="week-fuel">£0.00</div></div>
+                    <div class="stat-box" style="grid-column: span 2;"><div class="stat-label">Net Earnings</div><div class="stat-val" style="font-size: 18px; color: var(--green);" id="week-net">£0.00</div></div>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="card" style="margin-bottom: 0;">
+                    <div class="flex-between" style="margin-bottom: 8px;">
+                        <h3>BMW Range</h3>
+                        <button class="btn btn-small" onclick="openManualRange()">Edit</button>
+                    </div>
+                    <div class="arc-container">
+                        <svg viewBox="0 0 100 50" class="arc-svg">
+                            <path d="M 10 50 A 40 40 0 0 1 90 50" class="arc-bg" />
+                            <path d="M 10 50 A 40 40 0 0 1 90 50" class="arc-val" id="arc-range" stroke-dasharray="125.6" stroke-dashoffset="125.6" stroke="var(--amazon)" />
+                        </svg>
+                        <div class="arc-text">
+                            <div class="val" id="bmw-range-val">--</div>
+                            <div class="sub">miles <span id="bmw-range-lbl"></span></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="card" style="margin-bottom: 0;">
+                    <h3>Fuel Budget</h3>
+                    <div class="stat-val" id="budget-rem" style="font-size: 20px;">£150.00</div>
+                    <div class="stat-label">remaining of £<span id="budget-total">150</span></div>
+                    <div class="progress-bg"><div class="progress-bar" id="budget-progress" style="width: 100%"></div></div>
+                    <div class="stat-label" id="budget-sub" style="margin-top:8px;">No fill-ups this week</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>This Week's Activity</h2>
+                <div id="dash-activity-list"></div>
+            </div>
+        </div>
+
+        <!-- TAB: LOG -->
+        <div id="tab-log" class="tab-content">
+            <div class="card">
+                <h2>Log Shift</h2>
+                <form id="form-shift" onsubmit="handleLogShift(event)">
+                    <div class="form-group">
+                        <label>Date</label>
+                        <input type="date" id="log-s-date" required>
+                    </div>
+                    <div class="row" style="margin-bottom: 0;">
+                        <div class="form-group">
+                            <label>Start Time</label>
+                            <input type="time" id="log-s-start" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Duration</label>
+                            <select id="log-s-dur">
+                                <option value="1">1.0 hr</option>
+                                <option value="1.5">1.5 hrs</option>
+                                <option value="2">2.0 hrs</option>
+                                <option value="2.5">2.5 hrs</option>
+                                <option value="3">3.0 hrs</option>
+                                <option value="3.5" selected>3.5 hrs (Standard)</option>
+                                <option value="4">4.0 hrs</option>
+                                <option value="4.5">4.5 hrs</option>
+                                <option value="5">5.0 hrs</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Earnings (£)</label>
+                        <div class="input-symbol">
+                            <span>£</span>
+                            <input type="number" id="log-s-earn" step="0.01" required>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn primary" style="width: 100%">Save Shift</button>
+                </form>
+            </div>
+
+            <div class="card">
+                <h2>Log Fill-up (Shell Fleet)</h2>
+                <form id="form-fuel" onsubmit="handleLogFuel(event)">
+                    <div class="form-group">
+                        <label>Date</label>
+                        <input type="date" id="log-f-date" required>
+                    </div>
+                    <div class="row" style="margin-bottom: 0;">
+                        <div class="form-group">
+                            <label>Pump Price (pence/litre)</label>
+                            <input type="number" id="log-f-price" step="0.1" oninput="calcFleetCharge()" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Pump Spend (£) (Optional)</label>
+                            <div class="input-symbol">
+                                <span>£</span>
+                                <input type="number" id="log-f-spend" step="0.01" oninput="calcFleetCharge()">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Actual Fleet Charge (£) (Auto-calculated)</label>
+                        <div class="input-symbol">
+                            <span>£</span>
+                            <input type="number" id="log-f-charge" readonly style="background: var(--bg-color); color: var(--green); font-weight: bold;">
+                        </div>
+                        <div class="stat-label" id="log-f-litres" style="margin-top: 4px;">-- litres calculated</div>
+                    </div>
+                    <div class="form-group">
+                        <label>BMW Range After Fill (miles)</label>
+                        <input type="number" id="log-f-range" required>
+                    </div>
+                    <button type="submit" class="btn primary" style="width: 100%">Save Fill-up</button>
+                </form>
+            </div>
+
+            <div class="card">
+                <h2>Log Adjustment</h2>
+                <form id="form-adj" onsubmit="handleLogAdj(event)">
+                    <div class="form-group">
+                        <label>Date</label>
+                        <input type="date" id="log-a-date" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Amount (£)</label>
+                        <div class="input-symbol">
+                            <span>£</span>
+                            <input type="number" id="log-a-amount" step="0.01" required>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Type</label>
+                        <select id="log-a-type">
+                            <option>Excess block adjustment</option>
+                            <option>Earnings guarantee pay</option>
+                            <option>Other adjustment</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn primary" style="width: 100%">Save Adjustment</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- TAB: WEEKS -->
+        <div id="tab-weeks" class="tab-content">
+            <div id="weeks-list"></div>
+        </div>
+
+        <!-- TAB: RECORDS -->
+        <div id="tab-records" class="tab-content">
+            <div class="filter-bar">
+                <select id="rec-filter-type" onchange="renderRecords()">
+                    <option value="All">All Types</option>
+                    <option value="Shifts">Shifts</option>
+                    <option value="Fill-ups">Fill-ups</option>
+                    <option value="Adjustments">Adjustments</option>
+                </select>
+                <input type="month" id="rec-filter-month" onchange="renderRecords()" style="flex:1">
+                <button class="btn" onclick="document.getElementById('rec-filter-month').value='';renderRecords()">Clear</button>
+            </div>
+            <div id="records-list"></div>
+        </div>
+
+        <!-- TAB: SETTINGS -->
+        <div id="tab-settings" class="tab-content">
+            <div class="card">
+                <h2>Preferences</h2>
+                <div class="form-group">
+                    <label>Weekly Target (£)</label>
+                    <input type="number" id="set-target" onchange="updateSettings()">
+                </div>
+                <div class="form-group">
+                    <label>Fuel Budget (£)</label>
+                    <input type="number" id="set-budget" onchange="updateSettings()">
+                </div>
+                <div class="row">
+                    <div class="form-group">
+                        <label>BMW MPG</label>
+                        <input type="number" id="set-mpg" onchange="updateSettings()">
+                    </div>
+                    <div class="form-group">
+                        <label>Fleet Discount (p)</label>
+                        <input type="number" id="set-discount" onchange="updateSettings()">
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Data Management</h2>
+                <div class="row">
+                    <button class="btn" onclick="exportBackup()">Save Backup (JSON)</button>
+                    <button class="btn" onclick="document.getElementById('file-restore').click()">Restore Backup</button>
+                    <input type="file" id="file-restore" accept=".json" style="display:none" onchange="importBackup(event)">
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>HMRC Tax Report</h2>
+                <p class="stat-label" style="margin-bottom: 12px;">Generates a printable HTML breakdown of gross income, mileage allowance (45p), actual fuel costs, and taxable profit for self-assessment.</p>
+                <div class="row">
+                    <div class="form-group">
+                        <label>From</label>
+                        <input type="date" id="hmrc-from">
+                    </div>
+                    <div class="form-group">
+                        <label>To</label>
+                        <input type="date" id="hmrc-to">
+                    </div>
+                </div>
+                <button class="btn primary" style="width: 100%" onclick="generateHMRC()">Export HTML Report</button>
+            </div>
+
+            <div class="card" style="border-color: rgba(229,83,75,0.3);">
+                <h2 class="text-red">Danger Zone</h2>
+                <button class="btn danger" style="width: 100%" onclick="clearAllData()">Clear All Data</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="tab-bar">
+        <button class="tab-btn active" data-target="tab-dashboard" onclick="navTo(this)">
+            <svg viewBox="0 0 24 24"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>
+            Dashboard
+        </button>
+        <button class="tab-btn" data-target="tab-log" onclick="navTo(this)">
+            <svg viewBox="0 0 24 24"><path d="M19 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-2 10h-4v4h-2v-4H7v-2h4V7h2v4h4v2z"/></svg>
+            Log
+        </button>
+        <button class="tab-btn" data-target="tab-weeks" onclick="navTo(this)">
+            <svg viewBox="0 0 24 24"><path d="M9 11H7v2h2v-2zm4 0h-2v2h2v-2zm4 0h-2v2h2v-2zm2-7h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11z"/></svg>
+            Weeks
+        </button>
+        <button class="tab-btn" data-target="tab-records" onclick="navTo(this)">
+            <svg viewBox="0 0 24 24"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
+            Records
+        </button>
+        <button class="tab-btn" data-target="tab-settings" onclick="navTo(this)">
+            <svg viewBox="0 0 24 24"><path d="M19.14,12.94c0.04-0.3,0.06-0.61,0.06-0.94c0-0.32-0.02-0.64-0.06-0.94l2.03-1.58c0.18-0.14,0.23-0.41,0.12-0.61 l-1.92-3.32c-0.12-0.22-0.37-0.29-0.59-0.22l-2.39,0.96c-0.5-0.38-1.03-0.7-1.62-0.94L14.4,2.81c-0.04-0.24-0.24-0.41-0.48-0.41 h-3.84c-0.24,0-0.43,0.17-0.47,0.41L9.25,5.35C8.66,5.59,8.12,5.92,7.63,6.29L5.24,5.33c-0.22-0.08-0.47,0-0.59,0.22L2.73,8.87 C2.62,9.08,2.66,9.34,2.86,9.48l2.03,1.58C4.84,11.36,4.8,11.69,4.8,12s0.02,0.64,0.06,0.94l-2.03,1.58 c-0.18,0.14-0.23,0.41-0.12,0.61l1.92,3.32c0.12,0.22,0.37,0.29,0.59,0.22l2.39-0.96c0.5,0.38,1.03,0.7,1.62,0.94l0.36,2.54 c0.05,0.24,0.24,0.41,0.48,0.41h3.84c0.24,0,0.43-0.17,0.47-0.41l0.36-2.54c0.59-0.24,1.13-0.56,1.62-0.94l2.39,0.96 c0.22,0.08,0.47,0,0.59-0.22l1.92-3.32c0.12-0.22,0.07-0.49-0.12-0.61L19.14,12.94z M12,15.6c-1.98,0-3.6-1.62-3.6-3.6 s1.62-3.6,3.6-3.6s3.6,1.62,3.6,3.6S13.98,15.6,12,15.6z"/></svg>
+            Settings
+        </button>
+    </div>
+</div>
+
+<!-- Undo Toast -->
+<div id="undo-toast" class="toast">
+    <span style="font-size: 14px;">Entry deleted</span>
+    <button class="btn primary btn-small" onclick="execUndo()">UNDO</button>
+</div>
+
+<!-- Modal: Edit Record -->
+<div id="edit-modal" class="modal-overlay">
+    <div class="modal">
+        <h2 id="edit-title">Edit Record</h2>
+        <div id="edit-form-container"></div>
+        <div class="row" style="margin-top: 20px; margin-bottom: 0;">
+            <button class="btn" onclick="closeModal()">Cancel</button>
+            <button class="btn primary" onclick="saveEdit()">Save Changes</button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Manual Range -->
+<div id="range-modal" class="modal-overlay">
+    <div class="modal">
+        <h2>Set Manual Range</h2>
+        <p class="stat-label" style="margin-bottom: 12px;">Override the BMW range display. Useful if you haven't logged a shift or fill-up recently.</p>
+        <div class="form-group">
+            <label>Miles Remaining</label>
+            <input type="number" id="man-range-val" required>
+        </div>
+        <div class="row" style="margin-top: 20px; margin-bottom: 0;">
+            <button class="btn" onclick="closeRangeModal()">Cancel</button>
+            <button class="btn primary" onclick="saveManualRange()">Set Range</button>
+        </div>
+    </div>
+</div>
+
+<script>
+/* ================= STATE & CORE ================= */
+let data = {
+    shifts: [],
+    fillups: [],
+    adjustments: [],
+    settings: { target: 400, fuelBudget: 150, mpg: 35, discount: 4, manualRange: null, manualRangeTs: null }
+};
+
+let _undoStack = null;
+let _undoTimeout = null;
+let _idCounter = 0;
+let _editingId = null;
+let _editingType = null;
+
+const MS_7 = 7 * 24 * 3600000;
+const MS_30 = 30 * 24 * 3600000;
+
+function genId() {
+    return 'id_' + (++_idCounter) + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).substr(2, 5);
+}
+
+function init() {
+    const stored = localStorage.getItem('flexData');
+    if (stored) {
+        try {
+            const parsed = JSON.parse(stored);
+            data.shifts = parsed.shifts || [];
+            data.fillups = parsed.fillups || [];
+            data.adjustments = parsed.adjustments || [];
+            data.settings = { ...data.settings, ...(parsed.settings || {}) };
+        } catch(e) { console.error("Data parse error", e); }
+    } else {
+        preloadHistoricalData();
+    }
+    
+    // Set today in forms
+    const today = new Date().toISOString().split('T')[0];
+    document.getElementById('log-s-date').value = today;
+    document.getElementById('log-f-date').value = today;
+    document.getElementById('log-a-date').value = today;
+    
+    // Set tax year defaults
+    const now = new Date();
+    let taxYearStart = new Date(now.getFullYear(), 3, 6); // April 6
+    if (now < taxYearStart) taxYearStart = new Date(now.getFullYear() - 1, 3, 6);
+    let taxYearEnd = new Date(taxYearStart.getFullYear() + 1, 3, 5);
+    document.getElementById('hmrc-from').value = taxYearStart.toISOString().split('T')[0];
+    document.getElementById('hmrc-to').value = taxYearEnd.toISOString().split('T')[0];
+
+    updateClock();
+    setInterval(updateClock, 60000);
+    renderApp();
+}
+
+function saveData() {
+    localStorage.setItem('flexData', JSON.stringify(data));
+}
+
+function clearAllData() {
+    if(confirm("Are you sure? This will delete EVERYTHING.")) {
+        localStorage.removeItem('flexData');
+        location.reload();
+    }
+}
+
+/* ================= UTILS ================= */
+function getWeekStart(dateStr) {
+    const [y, m, d] = dateStr.split('-');
+    let date = new Date(y, m-1, d);
+    let day = date.getDay();
+    let diff = day >= 3 ? day - 3 : day + 4;
+    date.setDate(date.getDate() - diff);
+    return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+}
+
+function parseLocalTime(dateStr, timeStr) {
+    const [y, m, d] = dateStr.split('-');
+    const [h, mn] = timeStr.split(':');
+    return new Date(y, m-1, d, h, mn).getTime();
+}
+
+function formatMoney(num) {
+    return '£' + Number(num).toFixed(2);
+}
+
+function updateClock() {
+    document.getElementById('clock').innerText = new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+}
+
+function calcEndTime(startStr, durHours) {
+    const [h, m] = startStr.split(':').map(Number);
+    let totalMins = h * 60 + m + (durHours * 60);
+    let eh = Math.floor(totalMins / 60) % 24;
+    let em = totalMins % 60;
+    return `${String(eh).padStart(2,'0')}:${String(em).padStart(2,'0')}`;
+}
+
+function getShiftStatus(s) {
+    const start = parseLocalTime(s.date, s.start);
+    const end = parseLocalTime(s.date, s.end);
+    const now = Date.now();
+    if (now < start) return { label: 'Scheduled', cl: 'blue' };
+    if (now >= start && now <= end) return { label: 'Active', cl: 'amber' };
+    return { label: 'Done', cl: 'green' };
+}
+
+/* ================= CALCULATIONS ================= */
+function getFuelPriceForDate(dateStr) {
+    const [y, m, d] = dateStr.split('-');
+    const ts = new Date(y, m-1, d).getTime();
+    let best = null;
+    let bestTs = 0;
+    for (const f of data.fillups) {
+        const [fy, fm, fd] = f.date.split('-');
+        const fts = new Date(fy, fm-1, fd).getTime();
+        if (fts <= ts && fts > bestTs) { bestTs = fts; best = f.fleetPrice; }
+    }
+    return best !== null ? best : (145 - data.settings.discount); // Fallback assumption
+}
+
+function calcShiftFuelCost(s) {
+    if (!s.rangeConsumed) return 0;
+    const pricePence = getFuelPriceForDate(s.date);
+    const gallons = s.rangeConsumed / data.settings.mpg;
+    const litres = gallons * 4.546;
+    return (litres * pricePence) / 100;
+}
+
+function getBMWRange() {
+    let latest = { ts: 0, val: null, type: '' };
+    if (data.settings.manualRangeTs > latest.ts) {
+        latest = { ts: data.settings.manualRangeTs, val: data.settings.manualRange, type: '(manual)' };
+    }
+    data.fillups.forEach(f => {
+        const [y, m, d] = f.date.split('-');
+        const ts = new Date(y, m-1, d, 12, 0).getTime(); // Noon
+        if (ts > latest.ts) latest = { ts, val: f.rangeAfter, type: '(fill-up)' };
+    });
+    data.shifts.forEach(s => {
+        if (s.rangeAfter) {
+            const ts = parseLocalTime(s.date, s.end);
+            if (ts > latest.ts) latest = { ts, val: s.rangeAfter, type: '(shift)' };
+        }
+    });
+    return latest;
+}
+
+/* ================= RENDERERS ================= */
+function renderApp() {
+    renderDashboard();
+    renderWeeks();
+    renderRecords();
+    renderSettings();
+}
+
+function setRingGauge(id, val, cap, colour) {
+    document.getElementById(`val-${id}`).innerText = val.toFixed(1);
+    document.getElementById(`rem-${id}`).innerText = (cap - val).toFixed(1) + 'h remaining';
+    const circle = document.getElementById(`ring-${id}`);
+    const pct = Math.min(val / cap, 1);
+    const dashoffset = 251.2 - (pct * 251.2);
+    circle.style.strokeDashoffset = dashoffset;
+    circle.style.stroke = colour;
+    document.getElementById(`val-${id}`).style.color = colour;
+}
+
+function renderDashboard() {
+    const now = Date.now();
+    let hrs7 = 0, hrs30 = 0;
+
+    data.shifts.forEach(s => {
+        const ts = parseLocalTime(s.date, s.start);
+        const diff = ts - now;
+        if (diff > -MS_7 && diff < MS_7) hrs7 += Number(s.dur);
+        if (diff > -MS_30 && diff < MS_30) hrs30 += Number(s.dur);
+    });
+
+    const c7 = hrs7 >= 24 ? 'var(--red)' : hrs7 >= 21 ? 'var(--amber)' : 'var(--green)';
+    const c30 = hrs30 >= 96 ? 'var(--red)' : hrs30 >= 88 ? 'var(--amber)' : 'var(--green)';
+    
+    setRingGauge('7d', hrs7, 24, c7);
+    setRingGauge('30d', hrs30, 96, c30);
+
+    const banner = document.getElementById('caps-banner');
+    if (hrs7 >= 24 || hrs30 >= 96) {
+        banner.className = 'banner red';
+        banner.innerText = '⚠️ Cap Reached! No blocks will show until hours roll off.';
+    } else if (hrs7 >= 21 || hrs30 >= 88) {
+        banner.className = 'banner amber';
+        banner.innerText = '⚠️ Approaching cap. Check hours before accepting blocks.';
+    } else {
+        banner.style.display = 'none';
+    }
+
+    // Week card
+    const todayStr = new Date().toISOString().split('T')[0];
+    const curWeekStart = getWeekStart(todayStr);
+    
+    let wGross = 0, wHrs = 0, wFuel = 0;
+    const wItems = [];
+
+    data.shifts.filter(s => getWeekStart(s.date) === curWeekStart).forEach(s => {
+        wGross += Number(s.earn);
+        wHrs += Number(s.dur);
+        wFuel += calcShiftFuelCost(s);
+        wItems.push({ ...s, _type: 's', _ts: parseLocalTime(s.date, s.start) });
+    });
+    data.adjustments.filter(a => getWeekStart(a.date) === curWeekStart).forEach(a => {
+        wGross += Number(a.amount);
+        wItems.push({ ...a, _type: 'a', _ts: new Date(a.date).getTime() });
+    });
+
+    wItems.sort((a,b) => b._ts - a._ts);
+
+    document.getElementById('week-gross').innerText = formatMoney(wGross);
+    document.getElementById('week-hrs').innerText = wHrs.toFixed(1);
+    document.getElementById('week-fuel').innerText = formatMoney(wFuel);
+    document.getElementById('week-net').innerText = formatMoney(wGross - wFuel);
+    
+    const target = data.settings.target;
+    let pct = Math.min((wGross / target) * 100, 100);
+    const prog = document.getElementById('week-progress');
+    prog.style.width = pct + '%';
+    
+    const msg = document.getElementById('week-msg');
+    if (wGross >= target) {
+        prog.style.background = 'var(--green)';
+        msg.innerText = 'Target hit! 🎉';
+        msg.style.color = 'var(--green)';
+    } else {
+        prog.style.background = 'var(--amazon)';
+        msg.innerText = `Need £${(target - wGross).toFixed(2)} more.`;
+        msg.style.color = 'var(--text-muted)';
+    }
+
+    // BMW Range
+    const rangeData = getBMWRange();
+    const arc = document.getElementById('arc-range');
+    const rVal = document.getElementById('bmw-range-val');
+    document.getElementById('bmw-range-lbl').innerText = rangeData.type;
+    if (rangeData.val !== null) {
+        rVal.innerText = rangeData.val;
+        let rPct = Math.min(rangeData.val / 500, 1);
+        arc.style.strokeDashoffset = 125.6 - (rPct * 125.6);
+        let c = 'var(--green)';
+        if(rangeData.val < 100) c = 'var(--amber)';
+        if(rangeData.val < 50) c = 'var(--red)';
+        arc.style.stroke = c;
+        rVal.style.color = c;
+    } else {
+        rVal.innerText = '--';
+        arc.style.strokeDashoffset = 125.6;
+    }
+
+    // Fuel Budget
+    let fSpend = 0;
+    let hasFillup = false;
+    data.fillups.filter(f => getWeekStart(f.date) === curWeekStart).forEach(f => {
+        fSpend += Number(f.fleetCharge);
+        hasFillup = true;
+    });
+    if (!hasFillup) fSpend = wFuel; // Fallback to estimated
+
+    const budg = data.settings.fuelBudget;
+    const rem = budg - fSpend;
+    document.getElementById('budget-total').innerText = budg;
+    document.getElementById('budget-rem').innerText = formatMoney(rem);
+    document.getElementById('budget-sub').innerText = hasFillup ? 'Based on fill-ups this week' : 'Based on estimated shift usage';
+    
+    let bPct = Math.max(0, (rem / budg) * 100);
+    const bProg = document.getElementById('budget-progress');
+    bProg.style.width = bPct + '%';
+    let bc = 'var(--green)';
+    if(rem < 40) bc = 'var(--amber)';
+    if(rem < 20) bc = 'var(--red)';
+    bProg.style.background = bc;
+    document.getElementById('budget-rem').style.color = bc;
+
+    // Activity List
+    const lC = document.getElementById('dash-activity-list');
+    lC.innerHTML = '';
+    if (wItems.length === 0) lC.innerHTML = '<div class="stat-label">No activity this week yet.</div>';
+    
+    wItems.forEach(item => {
+        const div = document.createElement('div');
+        div.className = 'list-item';
+        if (item._type === 's') {
+            const st = getShiftStatus(item);
+            let actionHtml = '';
+            if (st.label === 'Done') {
+                if (item.rangeConsumed) {
+                    actionHtml = `<div class="stat-label" style="margin-top:6px;">Fuel used: ${item.rangeConsumed}mi (-${formatMoney(calcShiftFuelCost(item))}) <button class="btn btn-small" onclick="promptShiftRange('${item.id}')" style="margin-left:8px;">Edit</button></div>`;
+                } else {
+                    actionHtml = `<div style="margin-top:6px;"><button class="btn btn-small primary" onclick="promptShiftRange('${item.id}')">Add BMW Range</button></div>`;
+                }
+            }
+            div.innerHTML = `
+                <div class="flex-between">
+                    <div><strong>${item.date}</strong> <span class="tag ${st.cl}">${st.label}</span></div>
+                    <div style="font-weight: 600;">${formatMoney(item.earn)}</div>
+                </div>
+                <div class="stat-label">${item.start} - ${item.end} (${item.dur} hrs)</div>
+                ${actionHtml}
+            `;
+        } else {
+            div.innerHTML = `
+                <div class="flex-between">
+                    <div><strong>${item.date}</strong> <span class="tag blue">Adj</span></div>
+                    <div style="font-weight: 600; color: var(--blue);">${formatMoney(item.amount)}</div>
+                </div>
+                <div class="stat-label">${item.type}</div>
+            `;
+        }
+        lC.appendChild(div);
+    });
+}
+
+function promptShiftRange(id) {
+    const s = data.shifts.find(x => x.id === id);
+    if(!s) return;
+    const rB = prompt("BMW Range BEFORE shift (miles):", s.rangeBefore || '');
+    if (rB === null) return;
+    const rA = prompt("BMW Range AFTER shift (miles):", s.rangeAfter || '');
+    if (rA === null) return;
+    
+    s.rangeBefore = parseInt(rB) || null;
+    s.rangeAfter = parseInt(rA) || null;
+    if (s.rangeBefore && s.rangeAfter) {
+        s.rangeConsumed = s.rangeBefore - s.rangeAfter;
+    } else {
+        s.rangeConsumed = null;
+    }
+    saveData();
+    renderApp();
+}
+
+function renderWeeks() {
+    const ws = {};
+    const process = (item, type) => {
+        const w = getWeekStart(item.date);
+        if(!ws[w]) ws[w] = { start: w, gross: 0, fuel: 0, hrs: 0, items: [] };
+        if(type === 's') {
+            ws[w].gross += Number(item.earn);
+            ws[w].hrs += Number(item.dur);
+            ws[w].fuel += calcShiftFuelCost(item);
+            ws[w].items.push({...item, _type:'s', _ts: parseLocalTime(item.date, item.start)});
+        } else {
+            ws[w].gross += Number(item.amount);
+            ws[w].items.push({...item, _type:'a', _ts: new Date(item.date).getTime()});
+        }
+    };
+    data.shifts.forEach(x => process(x, 's'));
+    data.adjustments.forEach(x => process(x, 'a'));
+
+    const arr = Object.values(ws).sort((a,b) => new Date(b.start).getTime() - new Date(a.start).getTime());
+    const c = document.getElementById('weeks-list');
+    c.innerHTML = '';
+    
+    const todayStr = new Date().toISOString().split('T')[0];
+    const curWeekStart = getWeekStart(todayStr);
+
+    arr.forEach(w => {
+        const sd = new Date(w.start);
+        const ed = new Date(sd); ed.setDate(ed.getDate() + 6);
+        const dateSpan = `${sd.getDate()} ${sd.toLocaleString('en-GB',{month:'short'})} - ${ed.getDate()} ${ed.toLocaleString('en-GB',{month:'short'})}`;
+        
+        let badge = '';
+        if (w.items.length === 0) badge = '<span class="tag grey">No shifts</span>';
+        else if (w.gross >= data.settings.target) badge = '<span class="tag green">Target hit</span>';
+        else badge = `<span class="tag red">£${(data.settings.target - w.gross).toFixed(0)} short</span>`;
+
+        w.items.sort((a,b) => b._ts - a._ts);
+        
+        let html = `
+            <div class="accordion ${w.start === curWeekStart ? 'open' : ''}">
+                <div class="acc-header" onclick="this.parentElement.classList.toggle('open')">
+                    <div>
+                        <div style="font-weight: 600; font-size: 14px; margin-bottom: 4px;">${dateSpan}</div>
+                        ${badge}
+                    </div>
+                    <div style="text-align: right;">
+                        <div style="font-weight: 700; font-size: 16px;">${formatMoney(w.gross)}</div>
+                        <div class="acc-icon">▼</div>
+                    </div>
+                </div>
+                <div class="acc-content">
+                    <div class="stat-grid">
+                        <div class="stat-box"><div class="stat-label">Hours</div><div class="stat-val" style="font-size: 16px;">${w.hrs.toFixed(1)}</div></div>
+                        <div class="stat-box"><div class="stat-label">Net</div><div class="stat-val" style="font-size: 16px; color: var(--green);">${formatMoney(w.gross - w.fuel)}</div></div>
+                    </div>
+        `;
+        
+        w.items.forEach(item => {
+            if (item._type === 's') {
+                html += `
+                    <div class="list-item flex-between">
+                        <div>
+                            <div style="font-size: 13px;">${item.date.split('-').slice(1).join('/')} &bull; ${item.start}-${item.end}</div>
+                            <div class="stat-label">${item.dur}h ${item.rangeConsumed ? `&bull; fuel: ${formatMoney(calcShiftFuelCost(item))}` : ''}</div>
+                        </div>
+                        <div style="font-weight: 600; font-size: 14px;">${formatMoney(item.earn)}</div>
+                    </div>
+                `;
+            } else {
+                html += `
+                    <div class="list-item flex-between">
+                        <div>
+                            <div style="font-size: 13px;">${item.date.split('-').slice(1).join('/')} &bull; <span class="tag blue">Adj</span></div>
+                            <div class="stat-label">${item.type}</div>
+                        </div>
+                        <div style="font-weight: 600; font-size: 14px; color: var(--blue);">${formatMoney(item.amount)}</div>
+                    </div>
+                `;
+            }
+        });
+        
+        html += `</div></div>`;
+        c.innerHTML += html;
+    });
+}
+
+function renderRecords() {
+    const typeF = document.getElementById('rec-filter-type').value;
+    const monthF = document.getElementById('rec-filter-month').value; // YYYY-MM
+    
+    let items = [];
+    if (typeF === 'All' || typeF === 'Shifts') data.shifts.forEach(x => items.push({...x, _type: 'shifts'}));
+    if (typeF === 'All' || typeF === 'Fill-ups') data.fillups.forEach(x => items.push({...x, _type: 'fillups'}));
+    if (typeF === 'All' || typeF === 'Adjustments') data.adjustments.forEach(x => items.push({...x, _type: 'adjustments'}));
+
+    if (monthF) {
+        items = items.filter(x => x.date.startsWith(monthF));
+    }
+
+    items.sort((a,b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    
+    const c = document.getElementById('records-list');
+    c.innerHTML = '';
+    
+    items.forEach(item => {
+        const div = document.createElement('div');
+        div.className = 'card';
+        div.style.padding = '12px';
+        
+        let details = '';
+        let title = '';
+        if (item._type === 'shifts') {
+            title = `<span class="tag grey">Shift</span> ${item.date}`;
+            details = `${item.start} - ${item.end} (${item.dur} hrs) &bull; ${formatMoney(item.earn)}`;
+        } else if (item._type === 'fillups') {
+            title = `<span class="tag amber">Fill-up</span> ${item.date}`;
+            details = `${formatMoney(item.fleetCharge)} &bull; ${item.pumpPrice}p/l &bull; BMW: ${item.rangeAfter}m`;
+        } else {
+            title = `<span class="tag blue">Adj</span> ${item.date}`;
+            details = `${item.type} &bull; ${formatMoney(item.amount)}`;
+        }
+
+        div.innerHTML = `
+            <div class="flex-between" style="margin-bottom: 8px;">
+                <div style="font-weight: 600; font-size: 14px;">${title}</div>
+                <div style="display:flex; gap: 6px;">
+                    <button class="btn btn-small" onclick="openEdit('${item.id}', '${item._type}')">Edit</button>
+                    <button class="btn btn-small danger" onclick="deleteRecord('${item.id}', '${item._type}')">Del</button>
+                </div>
+            </div>
+            <div class="stat-label">${details}</div>
+        `;
+        c.appendChild(div);
+    });
+}
+
+function renderSettings() {
+    document.getElementById('set-target').value = data.settings.target;
+    document.getElementById('set-budget').value = data.settings.fuelBudget;
+    document.getElementById('set-mpg').value = data.settings.mpg;
+    document.getElementById('set-discount').value = data.settings.discount;
+}
+
+function updateSettings() {
+    data.settings.target = Number(document.getElementById('set-target').value);
+    data.settings.fuelBudget = Number(document.getElementById('set-budget').value);
+    data.settings.mpg = Number(document.getElementById('set-mpg').value);
+    data.settings.discount = Number(document.getElementById('set-discount').value);
+    saveData();
+    renderApp();
+}
+
+/* ================= ACTIONS ================= */
+function navTo(btn) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById(btn.getAttribute('data-target')).classList.add('active');
+}
+
+function handleLogShift(e) {
+    e.preventDefault();
+    const date = document.getElementById('log-s-date').value;
+    const start = document.getElementById('log-s-start').value;
+    const dur = document.getElementById('log-s-dur').value;
+    const earn = document.getElementById('log-s-earn').value;
+    
+    data.shifts.push({
+        id: genId(),
+        date, start,
+        dur: Number(dur),
+        end: calcEndTime(start, Number(dur)),
+        earn: Number(earn),
+        rangeBefore: null, rangeAfter: null, rangeConsumed: null
+    });
+    saveData();
+    e.target.reset();
+    document.getElementById('log-s-date').value = new Date().toISOString().split('T')[0];
+    renderApp();
+    alert("Shift logged!");
+}
+
+function calcFleetCharge() {
+    const price = Number(document.getElementById('log-f-price').value);
+    const spend = Number(document.getElementById('log-f-spend').value);
+    if(price > 0 && spend > 0) {
+        const litres = (spend / (price / 100));
+        const fPrice = price - data.settings.discount;
+        const charge = (litres * fPrice) / 100;
+        document.getElementById('log-f-charge').value = charge.toFixed(2);
+        document.getElementById('log-f-litres').innerText = litres.toFixed(2) + ' litres calculated';
+    } else {
+        document.getElementById('log-f-charge').value = '';
+        document.getElementById('log-f-litres').innerText = '-- litres calculated';
+    }
+}
+
+function handleLogFuel(e) {
+    e.preventDefault();
+    const date = document.getElementById('log-f-date').value;
+    const price = Number(document.getElementById('log-f-price').value);
+    const spend = document.getElementById('log-f-spend').value ? Number(document.getElementById('log-f-spend').value) : null;
+    const fPrice = price - data.settings.discount;
+    const charge = Number(document.getElementById('log-f-charge').value);
+    const range = Number(document.getElementById('log-f-range').value);
+
+    let litres = 0;
+    if (spend) litres = (spend / (price / 100));
+
+    data.fillups.push({
+        id: genId(),
+        date,
+        pumpPrice: price,
+        fleetPrice: fPrice,
+        pumpSpend: spend,
+        fleetCharge: charge,
+        litres,
+        rangeAfter: range
+    });
+    saveData();
+    e.target.reset();
+    document.getElementById('log-f-date').value = new Date().toISOString().split('T')[0];
+    renderApp();
+    alert("Fill-up logged!");
+}
+
+function handleLogAdj(e) {
+    e.preventDefault();
+    data.adjustments.push({
+        id: genId(),
+        date: document.getElementById('log-a-date').value,
+        amount: Number(document.getElementById('log-a-amount').value),
+        type: document.getElementById('log-a-type').value
+    });
+    saveData();
+    e.target.reset();
+    document.getElementById('log-a-date').value = new Date().toISOString().split('T')[0];
+    renderApp();
+    alert("Adjustment logged!");
+}
+
+/* ================= EDIT / DELETE / UNDO ================= */
+function deleteRecord(id, type) {
+    const arr = data[type];
+    const idx = arr.findIndex(x => String(x.id) === String(id));
+    if(idx === -1) return;
+    
+    const item = arr.splice(idx, 1)[0];
+    _undoStack = { type, item, index: idx };
+    saveData();
+    renderApp();
+    
+    const toast = document.getElementById('undo-toast');
+    toast.classList.add('show');
+    clearTimeout(_undoTimeout);
+    _undoTimeout = setTimeout(() => {
+        toast.classList.remove('show');
+        _undoStack = null;
+    }, 8000);
+}
+
+function execUndo() {
+    if(!_undoStack) return;
+    data[_undoStack.type].splice(_undoStack.index, 0, _undoStack.item);
+    _undoStack = null;
+    saveData();
+    renderApp();
+    document.getElementById('undo-toast').classList.remove('show');
+    clearTimeout(_undoTimeout);
+}
+
+function openEdit(id, type) {
+    _editingId = id;
+    _editingType = type;
+    const item = data[type].find(x => String(x.id) === String(id));
+    const c = document.getElementById('edit-form-container');
+    
+    if (type === 'shifts') {
+        c.innerHTML = `
+            <div class="form-group"><label>Date</label><input type="date" id="ed-date" value="${item.date}"></div>
+            <div class="row">
+                <div class="form-group"><label>Start</label><input type="time" id="ed-start" value="${item.start}"></div>
+                <div class="form-group"><label>Duration</label><input type="number" step="0.5" id="ed-dur" value="${item.dur}"></div>
+            </div>
+            <div class="form-group"><label>Earnings (£)</label><input type="number" step="0.01" id="ed-earn" value="${item.earn}"></div>
+            <div class="row">
+                <div class="form-group"><label>Range Before</label><input type="number" id="ed-rb" value="${item.rangeBefore || ''}"></div>
+                <div class="form-group"><label>Range After</label><input type="number" id="ed-ra" value="${item.rangeAfter || ''}"></div>
+            </div>
+        `;
+    } else if (type === 'fillups') {
+        c.innerHTML = `
+            <div class="form-group"><label>Date</label><input type="date" id="ed-date" value="${item.date}"></div>
+            <div class="form-group"><label>Pump Price (p)</label><input type="number" step="0.1" id="ed-pp" value="${item.pumpPrice}"></div>
+            <div class="form-group"><label>Pump Spend (£)</label><input type="number" step="0.01" id="ed-ps" value="${item.pumpSpend || ''}"></div>
+            <div class="form-group"><label>BMW Range</label><input type="number" id="ed-ra" value="${item.rangeAfter}"></div>
+        `;
+    } else {
+        c.innerHTML = `
+            <div class="form-group"><label>Date</label><input type="date" id="ed-date" value="${item.date}"></div>
+            <div class="form-group"><label>Amount (£)</label><input type="number" step="0.01" id="ed-am" value="${item.amount}"></div>
+            <div class="form-group"><label>Type</label><input type="text" id="ed-ty" value="${item.type}"></div>
+        `;
+    }
+    
+    document.getElementById('edit-modal').style.display = 'flex';
+}
+
+function closeModal() { document.getElementById('edit-modal').style.display = 'none'; }
+
+function saveEdit() {
+    const item = data[_editingType].find(x => String(x.id) === String(_editingId));
+    item.date = document.getElementById('ed-date').value;
+    
+    if (_editingType === 'shifts') {
+        item.start = document.getElementById('ed-start').value;
+        item.dur = Number(document.getElementById('ed-dur').value);
+        item.end = calcEndTime(item.start, item.dur);
+        item.earn = Number(document.getElementById('ed-earn').value);
+        item.rangeBefore = document.getElementById('ed-rb').value ? Number(document.getElementById('ed-rb').value) : null;
+        item.rangeAfter = document.getElementById('ed-ra').value ? Number(document.getElementById('ed-ra').value) : null;
+        if(item.rangeBefore && item.rangeAfter) item.rangeConsumed = item.rangeBefore - item.rangeAfter;
+        else item.rangeConsumed = null;
+    } else if (_editingType === 'fillups') {
+        item.pumpPrice = Number(document.getElementById('ed-pp').value);
+        item.fleetPrice = item.pumpPrice - data.settings.discount;
+        item.pumpSpend = document.getElementById('ed-ps').value ? Number(document.getElementById('ed-ps').value) : null;
+        if(item.pumpSpend) {
+            item.litres = item.pumpSpend / (item.pumpPrice / 100);
+            item.fleetCharge = (item.litres * item.fleetPrice) / 100;
+        }
+        item.rangeAfter = Number(document.getElementById('ed-ra').value);
+    } else {
+        item.amount = Number(document.getElementById('ed-am').value);
+        item.type = document.getElementById('ed-ty').value;
+    }
+    
+    saveData();
+    renderApp();
+    closeModal();
+}
+
+/* ================= MANUAL RANGE ================= */
+function openManualRange() {
+    document.getElementById('man-range-val').value = data.settings.manualRange || '';
+    document.getElementById('range-modal').style.display = 'flex';
+}
+function closeRangeModal() { document.getElementById('range-modal').style.display = 'none'; }
+function saveManualRange() {
+    data.settings.manualRange = Number(document.getElementById('man-range-val').value);
+    data.settings.manualRangeTs = Date.now();
+    saveData();
+    renderApp();
+    closeRangeModal();
+}
+
+/* ================= BACKUP & EXPORT ================= */
+function exportBackup() {
+    const d = new Date().toISOString().split('T')[0];
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `flex-tracker-backup-${d}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+function importBackup(e) {
+    const file = e.target.files[0];
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+        try {
+            const parsed = JSON.parse(ev.target.result);
+            if(parsed.shifts) data.shifts = parsed.shifts;
+            if(parsed.fillups) data.fillups = parsed.fillups;
+            if(parsed.adjustments) data.adjustments = parsed.adjustments;
+            if(parsed.settings) data.settings = {...data.settings, ...parsed.settings};
+            saveData();
+            renderApp();
+            alert("Backup restored!");
+        } catch(err) { alert("Invalid backup file."); }
+    };
+    reader.readAsText(file);
+}
+
+function generateHMRC() {
+    const from = document.getElementById('hmrc-from').value;
+    const to = document.getElementById('hmrc-to').value;
+    
+    if(!from || !to) return alert("Select dates");
+
+    let tGross = 0, tMiles = 0, tActualFuel = 0;
+    const rows = [];
+    
+    // Process shifts
+    data.shifts.filter(s => s.date >= from && s.date <= to).forEach(s => {
+        tGross += Number(s.earn);
+        let m = s.rangeConsumed || 0;
+        tMiles += m;
+        let fuel = calcShiftFuelCost(s);
+        tActualFuel += fuel;
+        rows.push({
+            date: s.date,
+            desc: `${s.start}-${s.end} (${s.dur}h)`,
+            earn: s.earn,
+            miles: m,
+            fuel: fuel,
+            type: 'shift'
+        });
+    });
+
+    // Process adjustments
+    data.adjustments.filter(a => a.date >= from && a.date <= to).forEach(a => {
+        tGross += Number(a.amount);
+        rows.push({
+            date: a.date,
+            desc: a.type,
+            earn: a.amount,
+            miles: 0, fuel: 0, type: 'adj'
+        });
+    });
+
+    rows.sort((a,b) => new Date(a.date) - new Date(b.date));
+    
+    const allowance = tMiles * 0.45;
+    const html = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <title>HMRC Report: ${from} to ${to}</title>
+        <style>
+            body { font-family: Arial, sans-serif; padding: 40px; color: #333; max-width: 800px; margin: 0 auto; }
+            h1 { border-bottom: 2px solid #ff9900; padding-bottom: 10px; }
+            .box { border: 1px solid #ccc; padding: 20px; background: #f9f9f9; margin-bottom: 20px; }
+            table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 14px; }
+            th, td { border: 1px solid #ddd; padding: 8px; text-align: right; }
+            th { background: #eee; }
+            td:nth-child(1), td:nth-child(2) { text-align: left; }
+            .adj { color: #0056b3; }
+        </style>
+    </head>
+    <body>
+        <h1>Amazon Flex - Income & Expenses Report</h1>
+        <p>Period: ${from} to ${to}</p>
+        
+        <div class="box">
+            <h2>HMRC Self Assessment Summary</h2>
+            <table style="margin-top:0">
+                <tr><td>Gross Income (Turnover)</td><td>${formatMoney(tGross)}</td></tr>
+                <tr><td>Total Business Miles</td><td>${tMiles} miles</td></tr>
+                <tr><td>Mileage Allowance Deduction (45p/mile)</td><td>${formatMoney(allowance)}</td></tr>
+                <tr><td>Actual Fuel Cost (For comparison)</td><td>${formatMoney(tActualFuel)}</td></tr>
+                <tr style="font-weight:bold; font-size:16px;">
+                    <td>Taxable Profit (Using Mileage Allowance)</td>
+                    <td>${formatMoney(tGross - allowance)}</td>
+                </tr>
+            </table>
+            <p style="font-size: 12px; color: #666; margin-top: 10px;">Note: You may claim EITHER the flat rate mileage allowance OR actual vehicle costs (fuel, insurance, wear & tear, proportioned for business use), but not both. Consult a tax adviser.</p>
+        </div>
+
+        <h2>Activity Log</h2>
+        <table>
+            <tr><th>Date</th><th>Description</th><th>Gross Earned</th><th>Miles Logged</th><th>Est Fuel Cost</th><th>Net (Gross - Fuel)</th></tr>
+            ${rows.map(r => `
+                <tr class="${r.type === 'adj' ? 'adj' : ''}">
+                    <td>${r.date}</td>
+                    <td>${r.desc}</td>
+                    <td>${formatMoney(r.earn)}</td>
+                    <td>${r.miles > 0 ? r.miles : '-'}</td>
+                    <td>${r.fuel > 0 ? formatMoney(r.fuel) : '-'}</td>
+                    <td>${formatMoney(r.earn - r.fuel)}</td>
+                </tr>
+            `).join('')}
+        </table>
+    </body>
+    </html>`;
+
+    const blob = new Blob([html], { type: 'text/html' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `flex-report-${from}-to-${to}.html`;
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+/* ================= PRELOADER ================= */
+function preloadHistoricalData() {
+    const rawShifts = [
+        { d: '2026-04-24', s: '19:15', e: 44, dur: 2.5 },
+        { d: '2026-04-25', s: '13:30', e: 59.5, dur: 3.5 },
+        { d: '2026-04-26', s: '19:15', e: 44, dur: 2.5 },
+        { d: '2026-04-27', s: '13:30', e: 59.5, dur: 3.5 },
+        { d: '2026-04-28', s: '13:45', e: 42.5, dur: 2.5 },
+        { d: '2026-04-29', s: '13:30', e: 59.5, dur: 3.5 },
+        { d: '2026-04-29', s: '19:15', e: 44, dur: 2.5 },
+        { d: '2026-05-01', s: '17:30', e: 70, dur: 4 },
+        { d: '2026-05-02', s: '13:30', e: 59.5, dur: 3.5 },
+        { d: '2026-05-03', s: '07:30', e: 61.5, dur: 3.5 },
+        { d: '2026-05-04', s: '07:15', e: 61.5, dur: 3.5 },
+        { d: '2026-05-15', s: '14:30', e: 68, dur: 4 },
+        { d: '2026-05-16', s: '17:45', e: 61.5, dur: 3.5 },
+        { d: '2026-05-22', s: '17:45', e: 65, dur: 3.5 },
+        { d: '2026-05-29', s: '13:45', e: 59.5, dur: 3.5 },
+        { d: '2026-05-30', s: '13:30', e: 65, dur: 3.5 },
+        { d: '2026-05-30', s: '17:45', e: 61.5, dur: 3.5 },
+        { d: '2026-05-31', s: '17:45', e: 61.5, dur: 3.5 },
+        { d: '2026-06-01', s: '09:45', e: 87.5, dur: 3.5 },
+        { d: '2026-06-01', s: '16:30', e: 50.5, dur: 2.5 },
+        { d: '2026-06-02', s: '13:30', e: 59.5, dur: 3.5 },
+        { d: '2026-06-05', s: '17:45', e: 61.5, dur: 3.5 },
+        { d: '2026-06-06', s: '17:45', e: 61.5, dur: 3.5 },
+        { d: '2026-06-07', s: '13:30', e: 59.5, dur: 3.5 },
+        { d: '2026-06-07', s: '19:15', e: 44, dur: 2.5 },
+        { d: '2026-06-08', s: '13:30', e: 59.5, dur: 3.5 }
+    ];
+    
+    rawShifts.forEach((x, i) => {
+        data.shifts.push({
+            id: 'pre_' + String(i).padStart(3, '0'),
+            date: x.d,
+            start: x.s,
+            dur: x.dur,
+            end: calcEndTime(x.s, x.dur),
+            earn: x.e,
+            rangeBefore: null,
+            rangeAfter: null,
+            rangeConsumed: null
+        });
+    });
+
+    data.adjustments.push({ id: 'pre_a01', date: '2026-05-01', amount: 5.00, type: 'Earnings guarantee pay' });
+    data.adjustments.push({ id: 'pre_a02', date: '2026-06-08', amount: 9.39, type: 'Earnings guarantee pay' });
+    data.adjustments.push({ id: 'pre_a03', date: '2026-06-09', amount: 26.40, type: 'Excess block adjustment' });
+    
+    saveData();
+}
+
+// Boot
+window.onload = init;
+
+</script>
+</body>
+</html>
+
+```
